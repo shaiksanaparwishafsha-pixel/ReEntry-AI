@@ -1,0 +1,6 @@
+{
+  "name": "ReEntry AI",
+  "description": "An AI Career Assistant for Women Returning to Work After a Career Break in India.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

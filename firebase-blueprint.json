@@ -1,0 +1,98 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Minimal non-PII parent anchor for a signed-in user's career transition workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was initialized."
+        }
+      },
+      "required": ["ownerId", "createdAt"]
+    },
+    "WorkspaceDraft": {
+      "title": "WorkspaceDraft",
+      "description": "Saved Story Builder and Resume Optimizer draft fields for a returning professional.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the draft owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "breakDuration": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "breakReason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "activitiesAndSkills": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "targetRole": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "resumeBullets": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "targetJobDescription": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "storyNarrative": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "resumeBreakEntry": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "breakDuration",
+        "breakReason",
+        "targetRole",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Parent workspace anchor document scoped strictly to the authenticated user."
+    },
+    "/users/{userId}/drafts/{draftId}": {
+      "schema": { "$ref": "#/entities/WorkspaceDraft" },
+      "description": "User's saved Story Builder and Resume Optimizer drafts."
+    }
+  }
+}

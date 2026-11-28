@@ -1,0 +1,135 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'createdAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidWorkspaceDraft(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'breakDuration',
+          'breakReason',
+          'targetRole',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'breakDuration',
+          'breakReason',
+          'activitiesAndSkills',
+          'targetRole',
+          'resumeBullets',
+          'targetJobDescription',
+          'storyNarrative',
+          'resumeBreakEntry',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.breakDuration is string && data.breakDuration.size() <= 120
+        && data.breakReason is string && data.breakReason.size() <= 300
+        && data.targetRole is string && data.targetRole.size() <= 200
+        && (!('name' in data) || (data.name is string && data.name.size() <= 120))
+        && (!('activitiesAndSkills' in data) || (data.activitiesAndSkills is string && data.activitiesAndSkills.size() <= 4000))
+        && (!('resumeBullets' in data) || (data.resumeBullets is string && data.resumeBullets.size() <= 8000))
+        && (!('targetJobDescription' in data) || (data.targetJobDescription is string && data.targetJobDescription.size() <= 8000))
+        && (!('storyNarrative' in data) || (data.storyNarrative is string && data.storyNarrative.size() <= 6000))
+        && (!('resumeBreakEntry' in data) || (data.resumeBreakEntry is string && data.resumeBreakEntry.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserWorkspace(incoming(), userId);
+      allow update, delete: if false;
+
+      match /drafts/{draftId} {
+        allow get: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(draftId)
+          && request.auth.uid == userId;
+
+        allow list: if isVerifiedUser()
+          && isValidId(userId)
+          && request.auth.uid == userId
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(draftId)
+          && request.auth.uid == userId
+          && isValidWorkspaceDraft(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(draftId)
+          && request.auth.uid == userId
+          && isValidWorkspaceDraft(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'breakDuration',
+            'breakReason',
+            'activitiesAndSkills',
+            'targetRole',
+            'resumeBullets',
+            'targetJobDescription',
+            'storyNarrative',
+            'resumeBreakEntry',
+            'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(draftId)
+          && request.auth.uid == userId
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}
