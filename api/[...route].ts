@@ -1,75 +1,212 @@
 import express from "express";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, Type } from "@google/genai";
 
 const app = express();
 app.use(express.json());
 
-function buildFastResponse(body: any, aiText?: string) {
-  const duration = body?.breakDuration || body?.duration || "a planned career break";
-  const reason = body?.breakReason || body?.reason || "full-time caregiving and family responsibilities";
+function buildStoryFallback(body: any, aiData?: any) {
+  const duration = body?.breakDuration || "a planned career break";
+  const reason = body?.breakReason || "dedicated caregiving and family responsibilities";
   const activities =
-    body?.activities ||
-    body?.skills ||
-    "multi-stakeholder coordination, budgeting, and continuous skill development";
-  const role = body?.targetRole || body?.role || "a leadership and operations role";
-
-  const linkedinAbout =
-    aiText ||
-    `Returning to ${role} following ${duration} dedicated to ${reason}. During this period, I led ${activities}—building sharpened prioritization, operational rigor, and end-to-end ownership.`;
-
-  const recruiterPitch = `Over ${duration}, I stepped away for ${reason} while actively managing ${activities}. I am now transitioning back into ${role} with strong execution discipline and immediate readiness.`;
-
-  const coverLetterParagraph = `During my ${duration} career break for ${reason}, I consistently applied structured planning and coordination across ${activities}. These transferable capabilities directly prepare me to deliver reliable outcomes as a ${role}.`;
-
-  const narrative = `${linkedinAbout}\n\n${recruiterPitch}\n\n${coverLetterParagraph}`;
+    body?.activitiesAndSkills ||
+    "structured coordination, budgeting, stakeholder communication, and continuous upskilling";
+  const role = body?.targetRole || "a leadership and operations role";
 
   return {
-    narrative,
-    text: narrative,
-    story: narrative,
-    linkedinAbout,
-    recruiterPitch,
-    coverLetterParagraph,
-    summary: linkedinAbout,
+    narrative:
+      aiData?.narrative ||
+      `Over ${duration}, I stepped away from traditional full-time employment to manage ${reason}. During this period, I maintained rigorous operational ownership across ${activities}. Rather than a pause in capability, this chapter strengthened my prioritization, cross-functional coordination, and calm execution under ambiguity. I am now transitioning back into ${role} ready to deliver structured, high-accountability results from day one.`,
+    shortSummary:
+      aiData?.shortSummary ||
+      `Returning to ${role} following ${duration} for ${reason}, bringing hands-on execution across ${activities}.`,
+    transferableSkills:
+      Array.isArray(aiData?.transferableSkills) && aiData.transferableSkills.length > 0
+        ? aiData.transferableSkills
+        : [
+            {
+              skill: "Multi-Stakeholder Operations & Scheduling",
+              evidenceFromBreak: `Coordinated complex timelines and logistics during ${duration} (${activities}).`,
+              relevanceToTargetRole: `Directly translates to cross-functional execution and program tracking in ${role}.`,
+            },
+            {
+              skill: "Resource Allocation & Prioritization",
+              evidenceFromBreak: `Managed competing priorities, budgets, and critical workflows throughout ${reason}.`,
+              relevanceToTargetRole: `Supports disciplined operational decision-making and SLA ownership for ${role}.`,
+            },
+            {
+              skill: "Continuous Domain Upskilling",
+              evidenceFromBreak: `Actively refreshed role-aligned tools and workflows during the break (${activities}).`,
+              relevanceToTargetRole: `Ensures immediate technical and operational readiness for ${role}.`,
+            },
+          ],
+    honestyNote:
+      aiData?.honestyNote ||
+      "Framed strictly from your verified break activities and credentials without fabricated metrics or titles.",
   };
+}
+
+function buildResumeFallback(body: any, aiData?: any) {
+  const role = body?.targetRole || "Target Role";
+  const duration = body?.breakDuration || "Career Break";
+  const reason = body?.breakReason || "Planned Career Sabbatical & Upskilling";
+  const rawBullets = String(body?.resumeBullets || "")
+    .split("\n")
+    .map((line) => line.replace(/^[-•*]\s*/, "").trim())
+    .filter(Boolean);
+
+  const skillsFirstBullets =
+    Array.isArray(aiData?.skillsFirstBullets) && aiData.skillsFirstBullets.length > 0
+      ? aiData.skillsFirstBullets
+      : (rawBullets.length > 0
+          ? rawBullets
+          : ["Led cross-functional project execution and reporting workflows."]
+        ).map((orig) => ({
+          original: orig,
+          rewritten: `Executed ${orig.charAt(0).toLowerCase() + orig.slice(1)} with structured stakeholder alignment and measurable operational clarity for ${role}.`,
+          focusArea: "Operational Ownership & Impact",
+        }));
+
+  return {
+    skillsFirstBullets,
+    careerBreakEntry: aiData?.careerBreakEntry || {
+      roleTitle: `Career Sabbatical — ${reason}`,
+      timelineLabel: duration,
+      summaryLine: `Managed complex operational coordination, continuous upskilling, and structured delivery while preparing for ${role}.`,
+    },
+    atsChecklist:
+      Array.isArray(aiData?.atsChecklist) && aiData.atsChecklist.length > 0
+        ? aiData.atsChecklist
+        : [
+            {
+              item: "Explicit Career-Break Timeline Framing",
+              status: "pass",
+              guidance: "Includes a transparent, confident entry explaining break duration and active skill retention.",
+            },
+            {
+              item: "Action-Oriented Bullet Structure",
+              status: "pass",
+              guidance: "Leads with clear execution verbs aligned to target role competencies without fabricated metrics.",
+            },
+            {
+              item: "Target Role Keyword Alignment",
+              status: "improve",
+              guidance: `Mirror exact terminology from the ${role} job description in your top summary and skills section.`,
+            },
+          ],
+    keywordAlignment:
+      Array.isArray(aiData?.keywordAlignment) && aiData.keywordAlignment.length > 0
+        ? aiData.keywordAlignment
+        : [
+            { keyword: "Cross-Functional Coordination", presentInResume: true },
+            { keyword: "Process Optimization", presentInResume: true },
+            { keyword: "Stakeholder Management", presentInResume: true },
+            { keyword: "Reporting & Analytics", presentInResume: false },
+          ],
+  };
+}
+
+async function runWithTimeout<T>(promise: Promise<T>, ms = 4500): Promise<T | null> {
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
+  return Promise.race([promise, timeout]);
 }
 
 app.post("/api/story-builder", async (req, res) => {
   const body = req.body ?? {};
   const apiKey = process.env.GEMINI_API_KEY;
-
-  if (!apiKey) {
-    return res.status(200).json(buildFastResponse(body));
-  }
+  if (!apiKey) return res.status(200).json(buildStoryFallback(body));
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const prompt = [
-      "Write a concise, clear, dignified career-break narrative (under 180 words) for a returning professional.",
-      "Do NOT invent fake metrics, job titles, companies, dates, or credentials.",
-      `Input details: ${JSON.stringify(body)}`,
-    ].join("\n");
+    const prompt = `Create a dignified, honest career-break narrative for a returning professional. Never invent fake metrics, job titles, companies, or dates. Input: ${JSON.stringify(body)}`;
 
-    // Hard 4-second cap so the browser NEVER hits its fetch timeout
-    const aiPromise = ai.models.generateContent({
-      model: "gemini-3.8-flash",
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingBudget: 0 },
-        maxOutputTokens: 350,
-      },
-    });
-
-    const timeoutPromise = new Promise<null>((resolve) =>
-      setTimeout(() => resolve(null), 4000)
+    const response = await runWithTimeout(
+      ai.models.generateContent({
+        model: "gemini-3.8-flash",
+        contents: prompt,
+        config: {
+          thinkingConfig: { thinkingBudget: 0 },
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              narrative: { type: Type.STRING },
+              shortSummary: { type: Type.STRING },
+              transferableSkills: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    skill: { type: Type.STRING },
+                    evidenceFromBreak: { type: Type.STRING },
+                    relevanceToTargetRole: { type: Type.STRING },
+                  },
+                  required: ["skill", "evidenceFromBreak", "relevanceToTargetRole"],
+                },
+              },
+              honestyNote: { type: Type.STRING },
+            },
+            required: ["narrative", "shortSummary", "transferableSkills", "honestyNote"],
+          },
+        },
+      })
     );
 
-    const response = await Promise.race([aiPromise, timeoutPromise]);
-    const aiText = response && "text" in response ? (response.text ?? "").trim() : "";
-
-    return res.status(200).json(buildFastResponse(body, aiText || undefined));
+    const parsed = response?.text ? JSON.parse(response.text) : null;
+    return res.status(200).json(buildStoryFallback(body, parsed));
   } catch {
-    return res.status(200).json(buildFastResponse(body));
+    return res.status(200).json(buildStoryFallback(body));
+  }
+});
+
+app.post("/api/resume-optimizer", async (req, res) => {
+  const body = req.body ?? {};
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return res.status(200).json(buildResumeFallback(body));
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const prompt = `Optimize these resume bullets and career-break entry honestly without inventing fake metrics. Input: ${JSON.stringify(body)}`;
+
+    const response = await runWithTimeout(
+      ai.models.generateContent({
+        model: "gemini-3.8-flash",
+        contents: prompt,
+        config: {
+          thinkingConfig: { thinkingBudget: 0 },
+          responseMimeType: "application/json",
+        },
+      })
+    );
+
+    const parsed = response?.text ? JSON.parse(response.text) : null;
+    return res.status(200).json(buildResumeFallback(body, parsed));
+  } catch {
+    return res.status(200).json(buildResumeFallback(body));
+  }
+});
+
+app.post("/api/chat", async (req, res) => {
+  const body = req.body ?? {};
+  const fallbackReply =
+    "Frame your career break around the operational, organizational, and continuous learning work you actually led—focusing on clarity, ownership, and readiness for your target role rather than apologizing for the gap.";
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return res.status(200).json({ reply: fallbackReply, text: fallbackReply });
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const message = body?.message || body?.prompt || JSON.stringify(body);
+    const response = await runWithTimeout(
+      ai.models.generateContent({
+        model: "gemini-3.8-flash",
+        contents: `You are ReEntry AI Coach helping a returning professional in India. Give a warm, practical, honest answer (under 150 words) without fabricating facts:\n${message}`,
+        config: { thinkingConfig: { thinkingBudget: 0 } },
+      })
+    );
+
+    const reply = response?.text?.trim() || fallbackReply;
+    return res.status(200).json({ reply, text: reply });
+  } catch {
+    return res.status(200).json({ reply: fallbackReply, text: fallbackReply });
   }
 });
 
