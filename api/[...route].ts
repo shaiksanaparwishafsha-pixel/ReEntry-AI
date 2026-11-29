@@ -150,48 +150,19 @@ app.post("/api/story-builder", async (req, res) => {
         },
       })
     );
-
-    const parsed = response?.text ? JSON.parse(response.text) : null;
-    return res.status(200).json(buildStoryFallback(body, parsed));
-  } catch {
-    return res.status(200).json(buildStoryFallback(body));
+// Universal Coach / Chat handler (compatible with Express 4 & 5, JSON & SSE)
+app.use("/api", async (req, res) => {
+  if (req.method !== "POST") {
+    return res.status(200).json({ ok: true });
   }
-});
 
-app.post("/api/resume-optimizer", async (req, res) => {
-  const body = req.body ?? {};
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return res.status(200).json(buildResumeFallback(body));
-
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const prompt = `Optimize these resume bullets and career-break entry honestly without inventing fake metrics. Input: ${JSON.stringify(body)}`;
-
-    const response = await runWithTimeout(
-      ai.models.generateContent({
-        model: "gemini-3.8-flash",
-        contents: prompt,
-        config: {
-          thinkingConfig: { thinkingBudget: 0 },
-          responseMimeType: "application/json",
-        },
-      })
-    );
-
-    const parsed = response?.text ? JSON.parse(response.text) : null;
-    return res.status(200).json(buildResumeFallback(body, parsed));
-  } catch {
-    return res.status(200).json(buildResumeFallback(body));
-  }
-});
-
-// Universal Coach / Chat handler (supports any endpoint name + JSON or SSE stream)
-app.post("/api/*", async (req, res) => {
   const body = req.body ?? {};
   const userText =
     body?.message ||
     body?.prompt ||
-    (Array.isArray(body?.messages) ? body.messages[body.messages.length - 1]?.text || body.messages[body.messages.length - 1]?.content : "") ||
+    (Array.isArray(body?.messages)
+      ? body.messages[body.messages.length - 1]?.text || body.messages[body.messages.length - 1]?.content
+      : "") ||
     "Frame my career gap";
 
   const fallbackReply =
