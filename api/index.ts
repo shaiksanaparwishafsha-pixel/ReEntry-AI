@@ -110,7 +110,7 @@ async function runWithTimeout<T>(promise: Promise<T>, ms = 4500): Promise<T | nu
   return Promise.race([promise, timeout]);
 }
 
-app.post("/api/story-builder", async (req, res) => {
+app.post(["/api/story-builder", "/story-builder"], async (req, res) => {
   const body = req.body ?? {};
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return res.status(200).json(buildStoryFallback(body));
@@ -150,12 +150,42 @@ app.post("/api/story-builder", async (req, res) => {
         },
       })
     );
-// Universal Coach / Chat handler — streams real SSE chunks in the exact format ReEntryCoachDrawer expects
-app.use(async (req, res) => {
-  if (req.method !== "POST") {
-    return res.status(200).json({ ok: true });
-  }
 
+    const parsed = response?.text ? JSON.parse(response.text) : null;
+    return res.status(200).json(buildStoryFallback(body, parsed));
+  } catch {
+    return res.status(200).json(buildStoryFallback(body));
+  }
+});
+
+app.post(["/api/resume-optimizer", "/resume-optimizer"], async (req, res) => {
+  const body = req.body ?? {};
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return res.status(200).json(buildResumeFallback(body));
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const prompt = `Optimize these resume bullets and career-break entry honestly without inventing fake metrics. Input: ${JSON.stringify(body)}`;
+
+    const response = await runWithTimeout(
+      ai.models.generateContent({
+        model: "gemini-3.8-flash",
+        contents: prompt,
+        config: {
+          thinkingConfig: { thinkingBudget: 0 },
+          responseMimeType: "application/json",
+        },
+      })
+    );
+
+    const parsed = response?.text ? JSON.parse(response.text) : null;
+    return res.status(200).json(buildResumeFallback(body, parsed));
+  } catch {
+    return res.status(200).json(buildResumeFallback(body));
+  }
+});
+
+app.post(["/api/chat", "/chat"], async (req, res) => {
   const body = req.body ?? {};
   const userText =
     body?.message ||
@@ -192,7 +222,6 @@ app.use(async (req, res) => {
   res.setHeader("Cache-Control", "no-cache, no-transform");
   res.setHeader("Connection", "keep-alive");
 
-  // Stream in word chunks so the typing animation looks live and crisp in the demo
   const words = reply.split(/(\s+)/);
   for (const part of words) {
     if (!part) continue;
