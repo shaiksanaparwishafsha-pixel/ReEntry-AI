@@ -9,12 +9,10 @@ import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3000;
-const PRIMARY_MODEL = "gemini-4-hydrogen";
-const FALLBACK_MODEL = "gemini-3.1-flash-lite";
-const CHAT_PRIMARY_MODEL = "gemini-3.1-flash-lite";
-const CHAT_FALLBACK_MODEL = "gemini-4-hydrogen";
-
+const PRIMARY_MODEL = "gemini-2.5-flash";
+const FALLBACK_MODEL = "gemini-2.5-flash";
+const CHAT_PRIMARY_MODEL = "gemini-2.5-flash";
+const CHAT_FALLBACK_MODEL = "gemini-2.5-flash";
 const RESPONSIBLE_AI_SYSTEM_INSTRUCTION = `You are ReEntry AI, a warm, dignified, honest, and practical career assistant for women returning to work after a career break in India.
 
 STRICT RESPONSIBLE AI POLICY (MANDATORY):
