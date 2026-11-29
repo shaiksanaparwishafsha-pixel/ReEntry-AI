@@ -13,7 +13,7 @@ app.post("/api/story-builder", async (req, res) => {
 
     const ai = new GoogleGenAI({ apiKey });
     const prompt = [
-      "Write a clear, dignified, honest career-break narrative for a returning professional.",
+      "Write a concise, clear, dignified career-break narrative (under 250 words) for a returning professional.",
       "Do NOT invent fake metrics, job titles, companies, dates, or credentials.",
       `Input details: ${JSON.stringify(req.body ?? {})}`,
     ].join("\n");
@@ -21,6 +21,10 @@ app.post("/api/story-builder", async (req, res) => {
     const response = await ai.models.generateContent({
       model: "gemini-3.8-flash",
       contents: prompt,
+      config: {
+        thinkingConfig: { thinkingBudget: 0 },
+        maxOutputTokens: 600,
+      },
     });
 
     const narrative = (response.text ?? "").trim();
