@@ -150,7 +150,7 @@ app.post("/api/story-builder", async (req, res) => {
         },
       })
     );
-// Universal Coach / Chat handler (compatible with Express 4 & 5, JSON & SSE)
+// Universal Coach / Chat handler — streams real SSE chunks in the exact format ReEntryCoachDrawer expects
 app.use("/api", async (req, res) => {
   if (req.method !== "POST") {
     return res.status(200).json({ ok: true });
@@ -163,7 +163,7 @@ app.use("/api", async (req, res) => {
     (Array.isArray(body?.messages)
       ? body.messages[body.messages.length - 1]?.text || body.messages[body.messages.length - 1]?.content
       : "") ||
-    "Frame my career gap";
+    "Frame my career gap in 2 lines";
 
   const fallbackReply =
     "Over my planned career break, I managed complex family and operational responsibilities while actively updating my role-relevant skills—and I am now returning with sharpened prioritization, ownership, and execution readiness.";
@@ -173,10 +173,11 @@ app.use("/api", async (req, res) => {
   if (apiKey) {
     try {
       const ai = new GoogleGenAI({ apiKey });
+      const contextInfo = body?.profileContext ? `\nContext:\n${body.profileContext}` : "";
       const response = await runWithTimeout(
         ai.models.generateContent({
           model: "gemini-3.8-flash",
-          contents: `You are ReEntry AI Coach helping a returning professional in India. Give a concise, honest, practical response (under 100 words) without inventing fake facts:\n${userText}`,
+          contents: `You are ReEntry AI Coach helping a returning professional in India. Give a concise, honest, practical response (under 110 words) without inventing fake facts.${contextInfo}\nUser: ${userText}`,
           config: { thinkingConfig: { thinkingBudget: 0 } },
         })
       );
@@ -186,17 +187,19 @@ app.use("/api", async (req, res) => {
     }
   }
 
-  const accept = req.headers.accept || "";
-  if (accept.includes("text/event-stream")) {
-    res.setHeader("Content-Type", "text/event-stream");
-    res.setHeader("Cache-Control", "no-cache");
-    res.setHeader("Connection", "keep-alive");
-    res.write(`data: ${JSON.stringify({ text: reply, reply, chunk: reply, done: true })}\n\n`);
-    res.write("data: [DONE]\n\n");
-    return res.end();
-  }
+  res.status(200);
+  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
 
-  return res.status(200).json({ reply, text: reply, message: reply, answer: reply });
+  // Stream in word chunks so the typing animation looks live and crisp in the demo
+  const words = reply.split(/(\s+)/);
+  for (const part of words) {
+    if (!part) continue;
+    res.write(`data: ${JSON.stringify({ text: part })}\n\n`);
+  }
+  res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+  return res.end();
 });
 
 export default app;
