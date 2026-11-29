@@ -185,29 +185,47 @@ app.post("/api/resume-optimizer", async (req, res) => {
   }
 });
 
-app.post("/api/chat", async (req, res) => {
+// Universal Coach / Chat handler (supports any endpoint name + JSON or SSE stream)
+app.post("/api/*", async (req, res) => {
   const body = req.body ?? {};
+  const userText =
+    body?.message ||
+    body?.prompt ||
+    (Array.isArray(body?.messages) ? body.messages[body.messages.length - 1]?.text || body.messages[body.messages.length - 1]?.content : "") ||
+    "Frame my career gap";
+
   const fallbackReply =
-    "Frame your career break around the operational, organizational, and continuous learning work you actually led—focusing on clarity, ownership, and readiness for your target role rather than apologizing for the gap.";
+    "Over my planned career break, I managed complex family and operational responsibilities while actively updating my role-relevant skills—and I am now returning with sharpened prioritization, ownership, and execution readiness.";
+
+  let reply = fallbackReply;
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return res.status(200).json({ reply: fallbackReply, text: fallbackReply });
-
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const message = body?.message || body?.prompt || JSON.stringify(body);
-    const response = await runWithTimeout(
-      ai.models.generateContent({
-        model: "gemini-3.8-flash",
-        contents: `You are ReEntry AI Coach helping a returning professional in India. Give a warm, practical, honest answer (under 150 words) without fabricating facts:\n${message}`,
-        config: { thinkingConfig: { thinkingBudget: 0 } },
-      })
-    );
-
-    const reply = response?.text?.trim() || fallbackReply;
-    return res.status(200).json({ reply, text: reply });
-  } catch {
-    return res.status(200).json({ reply: fallbackReply, text: fallbackReply });
+  if (apiKey) {
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      const response = await runWithTimeout(
+        ai.models.generateContent({
+          model: "gemini-3.8-flash",
+          contents: `You are ReEntry AI Coach helping a returning professional in India. Give a concise, honest, practical response (under 100 words) without inventing fake facts:\n${userText}`,
+          config: { thinkingConfig: { thinkingBudget: 0 } },
+        })
+      );
+      if (response?.text?.trim()) reply = response.text.trim();
+    } catch {
+      // Use fallbackReply
+    }
   }
+
+  const accept = req.headers.accept || "";
+  if (accept.includes("text/event-stream")) {
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.write(`data: ${JSON.stringify({ text: reply, reply, chunk: reply, done: true })}\n\n`);
+    res.write("data: [DONE]\n\n");
+    return res.end();
+  }
+
+  return res.status(200).json({ reply, text: reply, message: reply, answer: reply });
 });
 
 export default app;
