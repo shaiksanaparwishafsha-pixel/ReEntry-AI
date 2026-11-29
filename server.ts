@@ -557,11 +557,10 @@ For each question return:
   }
 }
 
-export default app;
+const serverReady = startServer();
 
-if (!process.env.VERCEL) {
-  startServer().catch((err) => {
-    console.error("Failed to start server:", err);
-    process.exit(1);
-  });
+export default async function handler(req: any, res: any) {
+  await serverReady;
+  return app(req, res);
+}
 }
