@@ -146,8 +146,9 @@ async function generateContentWithFallback(
   throw lastErr;
 }
 
+const app = express();
+
 async function startServer() {
-  const app = express();
   app.use(express.json({ limit: "1mb" }));
 
   // Health check
@@ -549,12 +550,18 @@ For each question return:
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`ReEntry AI server running at http://0.0.0.0:${PORT}`);
-  });
+ if (!process.env.VERCEL) {
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`ReEntry AI server running at http://0.0.0.0:${PORT}`);
+    });
+  }
 }
 
-startServer().catch((err) => {
-  console.error("Failed to start server:", err);
-  process.exit(1);
-});
+export default app;
+
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error("Failed to start server:", err);
+    process.exit(1);
+  });
+}
