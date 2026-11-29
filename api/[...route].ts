@@ -151,7 +151,7 @@ app.post("/api/story-builder", async (req, res) => {
       })
     );
 // Universal Coach / Chat handler — streams real SSE chunks in the exact format ReEntryCoachDrawer expects
-app.use("/api", async (req, res) => {
+app.use(async (req, res) => {
   if (req.method !== "POST") {
     return res.status(200).json({ ok: true });
   }
